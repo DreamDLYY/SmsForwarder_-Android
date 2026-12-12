@@ -12,9 +12,12 @@ import android.telephony.SmsManager;
 import android.telephony.SmsMessage;
 import android.telephony.SubscriptionManager;
 import android.util.Log;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 public final class IncomingSms extends BroadcastReceiver {
@@ -49,6 +52,14 @@ public final class IncomingSms extends BroadcastReceiver {
             Log.w(TAG, "Skipped: empty SMS body");
             return;
         }
+        SmsMessage original = messages[0];
+        String sender = original.getDisplayOriginatingAddress();
+        long timestamp = original.getTimestampMillis();
+        String sentAt = timestamp > 0
+            ? new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT).format(new Date(timestamp))
+            : "未知";
+        String forwardedText = "发件人：" + (sender == null || sender.trim().isEmpty() ? "未知" : sender)
+            + "\n发送时间：" + sentAt + "\n\n" + body;
 
         try {
             SmsManager manager;
@@ -63,7 +74,7 @@ public final class IncomingSms extends BroadcastReceiver {
             } else {
                 manager = SmsManager.getDefault();
             }
-            ArrayList<String> parts = manager.divideMessage(body.toString());
+            ArrayList<String> parts = manager.divideMessage(forwardedText);
             Log.i(TAG, "Sending: recipients=" + recipients.size() + ", partsPerRecipient=" + parts.size());
             String job = UUID.randomUUID().toString();
             settings.edit().putString("job", job).putInt("pending", parts.size() * recipients.size())
