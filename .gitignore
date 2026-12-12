@@ -4,5 +4,6 @@ local.properties
 .idea/
 *.iml
 *.apk
+!/downloads/SmsForwarder-v1.4.apk
 *.jks
 *.keystore
