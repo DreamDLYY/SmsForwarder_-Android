@@ -10,16 +10,19 @@ public final class SendResult extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         SharedPreferences settings = context.getSharedPreferences(MainActivity.SETTINGS, Context.MODE_PRIVATE);
-        String job = intent.getStringExtra("job");
+        record(settings, intent.getStringExtra("job"), 1, getResultCode() == Activity.RESULT_OK);
+    }
+
+    static void record(SharedPreferences settings, String job, int count, boolean success) {
         if (job == null || !job.equals(settings.getString("job", null))) {
             return;
         }
-        int remaining = settings.getInt("pending", 0) - 1;
-        boolean failed = settings.getBoolean("failed", false) || getResultCode() != Activity.RESULT_OK;
+        int remaining = settings.getInt("pending", 0) - count;
+        boolean failed = settings.getBoolean("failed", false) || !success;
         SharedPreferences.Editor update = settings.edit().putInt("pending", remaining)
             .putBoolean("failed", failed);
         if (remaining == 0) {
-            update.remove("job").putString("status", failed ? "发送失败（可能有部分短信已发出）" : "已发送");
+            update.remove("job").putString("status", failed ? "部分或全部发送失败" : "已发送给所有目标号码");
         }
         update.apply();
     }

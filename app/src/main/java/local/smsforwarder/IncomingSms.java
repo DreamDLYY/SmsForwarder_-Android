@@ -31,7 +31,13 @@ public final class IncomingSms extends BroadcastReceiver {
             return;
         }
         String sender = messages[0].getOriginatingAddress();
-        if (sender != null && PhoneNumberUtils.compare(sender, destination)) {
+        ArrayList<String> recipients = new ArrayList<>();
+        for (String number : destination.split("\n")) {
+            if (sender == null || !PhoneNumberUtils.compare(sender, number)) {
+                recipients.add(number);
+            }
+        }
+        if (recipients.isEmpty()) {
             settings.edit().remove("job").putString("status", "已跳过接收号码发来的短信").apply();
             return;
         }
@@ -60,21 +66,30 @@ public final class IncomingSms extends BroadcastReceiver {
             }
             ArrayList<String> parts = manager.divideMessage(body.toString());
             String job = UUID.randomUUID().toString();
-            ArrayList<PendingIntent> receipts = new ArrayList<>();
-            for (int index = 0; index < parts.size(); index++) {
-                Intent receipt = new Intent(context, SendResult.class)
-                    .setData(Uri.parse("smsforwarder://sent/" + job + "/" + index))
-                    .putExtra("job", job);
-                receipts.add(PendingIntent.getBroadcast(context, 0, receipt,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT));
-            }
-
-            settings.edit().putString("job", job).putInt("pending", parts.size())
+            settings.edit().putString("job", job).putInt("pending", parts.size() * recipients.size())
                 .putBoolean("failed", false).putString("status", "正在发送").apply();
-            if (parts.size() == 1) {
-                manager.sendTextMessage(destination, null, parts.get(0), receipts.get(0), null);
-            } else {
-                manager.sendMultipartTextMessage(destination, null, parts, receipts, null);
+            int receiptIndex = 0;
+            for (String recipient : recipients) {
+                ArrayList<PendingIntent> receipts = new ArrayList<>();
+                try {
+                    for (int index = 0; index < parts.size(); index++) {
+                        Intent receipt = new Intent(context, SendResult.class)
+                            .setData(Uri.parse("smsforwarder://sent/" + job + "/" + receiptIndex++))
+                            .putExtra("job", job);
+                        receipts.add(PendingIntent.getBroadcast(context, 0, receipt,
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT));
+                    }
+                    if (parts.size() == 1) {
+                        manager.sendTextMessage(recipient, null, parts.get(0), receipts.get(0), null);
+                    } else {
+                        manager.sendMultipartTextMessage(recipient, null, parts, receipts, null);
+                    }
+                } catch (RuntimeException exception) {
+                    for (PendingIntent receipt : receipts) {
+                        receipt.cancel();
+                    }
+                    SendResult.record(settings, job, parts.size(), false);
+                }
             }
         } catch (RuntimeException exception) {
             settings.edit().remove("job").putString("status", "无法发送，请检查短信权限与 SIM 卡").apply();

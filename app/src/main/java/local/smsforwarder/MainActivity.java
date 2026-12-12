@@ -12,6 +12,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.LinkedHashSet;
 
 public final class MainActivity extends Activity {
     static final String SETTINGS = "forwarding";
@@ -48,9 +49,9 @@ public final class MainActivity extends Activity {
         form.addView(heading);
 
         destination = new EditText(this);
-        destination.setInputType(InputType.TYPE_CLASS_PHONE);
-        destination.setSingleLine(true);
-        destination.setHint("接收转发的手机号");
+        destination.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        destination.setMinLines(2);
+        destination.setHint("接收号码，用逗号或换行分隔");
         destination.setText(settings.getString("destination", ""));
         form.addView(destination);
 
@@ -64,7 +65,7 @@ public final class MainActivity extends Activity {
         form.addView(status);
 
         TextView explanation = new TextView(this);
-        explanation.setText("开启后，新收到的短信正文会通过本机 SIM 卡发送到该号码，可能产生短信费用。请使用你有权接收这些内容的号码。");
+        explanation.setText("开启后，新收到的短信正文会通过本机 SIM 卡分别发送到填写的号码，可能产生短信费用。请确认所有接收人都可以接收这些内容。");
         form.addView(explanation);
         setContentView(scroll);
         refresh();
@@ -97,12 +98,24 @@ public final class MainActivity extends Activity {
             settings.edit().putBoolean("enabled", false).apply();
             return;
         }
-        String number = destination.getText().toString().replaceAll("[ ()-]", "");
-        if (!number.matches("[+]?[0-9]{6,15}")) {
-            destination.setError("请输入有效手机号");
+        LinkedHashSet<String> numbers = new LinkedHashSet<>();
+        for (String entry : destination.getText().toString().trim().split("[,，\\r\\n]+")) {
+            String number = entry.replaceAll("[ ()-]", "");
+            if (!number.isEmpty() && !number.matches("[+]?[0-9]{6,15}")) {
+                destination.setError("请检查号码，用逗号或换行分隔");
+                return;
+            }
+            if (!number.isEmpty()) {
+                numbers.add(number);
+            }
+        }
+        if (numbers.isEmpty()) {
+            destination.setError("请至少输入一个手机号");
             return;
         }
-        settings.edit().putString("destination", number).putBoolean("enabled", false).apply();
+        String normalized = android.text.TextUtils.join("\n", numbers);
+        destination.setText(normalized);
+        settings.edit().putString("destination", normalized).putBoolean("enabled", false).apply();
         if (hasSmsPermissions()) {
             settings.edit().putBoolean("enabled", true).apply();
         } else {
@@ -130,4 +143,3 @@ public final class MainActivity extends Activity {
             + "\n最近一次：" + settings.getString("status", "暂无记录"));
     }
 }
-
