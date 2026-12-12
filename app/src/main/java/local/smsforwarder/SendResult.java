@@ -5,12 +5,15 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.util.Log;
 
 public final class SendResult extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         SharedPreferences settings = context.getSharedPreferences(MainActivity.SETTINGS, Context.MODE_PRIVATE);
-        record(settings, intent.getStringExtra("job"), 1, getResultCode() == Activity.RESULT_OK);
+        int result = getResultCode();
+        Log.i(IncomingSms.TAG, "SMS send result=" + result);
+        record(settings, intent.getStringExtra("job"), 1, result == Activity.RESULT_OK);
     }
 
     static void record(SharedPreferences settings, String job, int count, boolean success) {

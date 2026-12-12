@@ -12,22 +12,28 @@ import android.telephony.PhoneNumberUtils;
 import android.telephony.SmsManager;
 import android.telephony.SmsMessage;
 import android.telephony.SubscriptionManager;
+import android.util.Log;
 import java.util.ArrayList;
 import java.util.UUID;
 
 public final class IncomingSms extends BroadcastReceiver {
+    static final String TAG = "SmsForwarder";
+
     @Override
     public void onReceive(Context context, Intent intent) {
         if (!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) {
             return;
         }
+        Log.i(TAG, "SMS broadcast received");
         SharedPreferences settings = context.getSharedPreferences(MainActivity.SETTINGS, Context.MODE_PRIVATE);
         if (!settings.getBoolean("enabled", false)) {
+            Log.i(TAG, "Skipped: forwarding disabled");
             return;
         }
         String destination = settings.getString("destination", "");
         SmsMessage[] messages = Telephony.Sms.Intents.getMessagesFromIntent(intent);
         if (destination.isEmpty() || messages == null || messages.length == 0 || messages[0] == null) {
+            Log.w(TAG, "Skipped: missing destination or SMS data");
             return;
         }
         String sender = messages[0].getOriginatingAddress();
@@ -38,6 +44,7 @@ public final class IncomingSms extends BroadcastReceiver {
             }
         }
         if (recipients.isEmpty()) {
+            Log.i(TAG, "Skipped: sender is the only destination");
             settings.edit().remove("job").putString("status", "已跳过接收号码发来的短信").apply();
             return;
         }
@@ -49,6 +56,7 @@ public final class IncomingSms extends BroadcastReceiver {
             }
         }
         if (body.length() == 0) {
+            Log.w(TAG, "Skipped: empty SMS body");
             return;
         }
 
@@ -57,6 +65,7 @@ public final class IncomingSms extends BroadcastReceiver {
             if (Build.VERSION.SDK_INT >= 31) {
                 int subscriptionId = SubscriptionManager.getDefaultSmsSubscriptionId();
                 if (!SubscriptionManager.isValidSubscriptionId(subscriptionId)) {
+                    Log.w(TAG, "Skipped: no default SMS SIM");
                     settings.edit().remove("job").putString("status", "请在系统设置中指定默认短信 SIM 卡").apply();
                     return;
                 }
@@ -65,6 +74,7 @@ public final class IncomingSms extends BroadcastReceiver {
                 manager = SmsManager.getDefault();
             }
             ArrayList<String> parts = manager.divideMessage(body.toString());
+            Log.i(TAG, "Sending: recipients=" + recipients.size() + ", partsPerRecipient=" + parts.size());
             String job = UUID.randomUUID().toString();
             settings.edit().putString("job", job).putInt("pending", parts.size() * recipients.size())
                 .putBoolean("failed", false).putString("status", "正在发送").apply();
@@ -85,6 +95,7 @@ public final class IncomingSms extends BroadcastReceiver {
                         manager.sendMultipartTextMessage(recipient, null, parts, receipts, null);
                     }
                 } catch (RuntimeException exception) {
+                    Log.w(TAG, "Send request failed: " + exception.getClass().getSimpleName());
                     for (PendingIntent receipt : receipts) {
                         receipt.cancel();
                     }
@@ -92,6 +103,7 @@ public final class IncomingSms extends BroadcastReceiver {
                 }
             }
         } catch (RuntimeException exception) {
+            Log.w(TAG, "SMS setup failed: " + exception.getClass().getSimpleName());
             settings.edit().remove("job").putString("status", "无法发送，请检查短信权限与 SIM 卡").apply();
         }
     }
