@@ -8,12 +8,13 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Telephony;
-import android.telephony.PhoneNumberUtils;
 import android.telephony.SmsManager;
 import android.telephony.SmsMessage;
 import android.telephony.SubscriptionManager;
 import android.util.Log;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 public final class IncomingSms extends BroadcastReceiver {
@@ -36,18 +37,7 @@ public final class IncomingSms extends BroadcastReceiver {
             Log.w(TAG, "Skipped: missing destination or SMS data");
             return;
         }
-        String sender = messages[0].getOriginatingAddress();
-        ArrayList<String> recipients = new ArrayList<>();
-        for (String number : destination.split("\n")) {
-            if (sender == null || !PhoneNumberUtils.compare(sender, number)) {
-                recipients.add(number);
-            }
-        }
-        if (recipients.isEmpty()) {
-            Log.i(TAG, "Skipped: sender is the only destination");
-            settings.edit().remove("job").putString("status", "已跳过接收号码发来的短信").apply();
-            return;
-        }
+        List<String> recipients = Arrays.asList(destination.split("\n"));
 
         StringBuilder body = new StringBuilder();
         for (SmsMessage message : messages) {
